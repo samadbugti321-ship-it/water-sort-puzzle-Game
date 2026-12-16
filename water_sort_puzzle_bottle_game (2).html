@@ -1,0 +1,1743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Water Sort Puzzle — Bottle Game</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #071128; font-family: 'Inter', sans-serif; color: #f8fafc;
+    }
+    #gameCanvas { display: block; width: 100%; height: 100%; cursor: pointer; }
+    .hud-btn {
+      background: rgba(15, 29, 64, 0.8);
+      border: 1px solid rgba(148, 180, 255, 0.25);
+      backdrop-filter: blur(8px);
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+    .hud-btn:hover:not(:disabled) {
+      background: rgba(30, 52, 107, 0.92);
+      border-color: rgba(148, 180, 255, 0.55);
+      transform: translateY(-1px);
+    }
+    .hud-btn:active:not(:disabled) { transform: scale(0.95); }
+    .hud-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .glass-panel {
+      background: rgba(11, 22, 50, 0.9);
+      border: 1px solid rgba(125, 211, 252, 0.24);
+      backdrop-filter: blur(14px);
+    }
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-8px); }
+    }
+    .animate-float { animation: floatSlow 3s ease-in-out infinite; }
+    .custom-scroll::-webkit-scrollbar { width: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); border-radius: 999px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.35); border-radius: 999px; }
+  </style>
+</head>
+<body class="relative flex flex-col h-screen w-screen overflow-hidden">
+
+  <!-- Background / Game Canvas -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- 1. LOADING SCREEN -->
+  <div id="loadingScreen" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-gradient-to-b from-[#060f24] via-[#0d1f47] to-[#081530] p-6 transition-opacity duration-500">
+    <div class="relative w-20 h-36 mb-6 animate-float">
+      <div class="absolute inset-0 rounded-b-2xl rounded-t-lg border-2 border-sky-300/70 bg-slate-900/50 overflow-hidden shadow-[0_0_30px_rgba(56,189,248,0.3)]">
+        <div id="loadingLiquid" class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-indigo-500 via-sky-400 to-cyan-300 transition-all duration-150" style="height: 0%"></div>
+      </div>
+      <div class="absolute -top-3 left-1/2 -translate-x-1/2 w-10 h-3.5 rounded-t-md border-2 border-sky-300/70 bg-slate-900/60"></div>
+    </div>
+    <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white mb-2">WATER SORT <span class="text-sky-400">PUZZLE</span></h1>
+    <p id="loadingTip" class="text-xs sm:text-sm text-sky-200/80 mb-5 text-center">Pouring vibrant colors...</p>
+    <div class="w-64 sm:w-72 h-2.5 bg-slate-800/90 rounded-full overflow-hidden border border-sky-400/20">
+      <div id="loadingBar" class="h-full bg-gradient-to-r from-sky-400 via-cyan-300 to-indigo-500 rounded-full transition-all duration-100" style="width: 0%"></div>
+    </div>
+    <span id="loadingPercent" class="mt-2 text-xs font-bold text-sky-300">0%</span>
+  </div>
+
+  <!-- 2. MAIN MENU -->
+  <div id="mainMenu" class="fixed inset-0 z-40 hidden flex-col items-center justify-between p-4 pb-16 sm:p-6 sm:pb-16 overflow-y-auto custom-scroll">
+    <!-- Top Stats Bar -->
+    <div class="w-full max-w-2xl flex items-center justify-between gap-2">
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <div class="hud-btn px-2.5 py-1.5 rounded-xl flex items-center gap-1.5">
+          <span class="text-amber-400 text-sm">🪙</span>
+          <span id="menuCoins" class="text-sm font-bold text-amber-200">100</span>
+        </div>
+        <div class="hud-btn px-2.5 py-1.5 rounded-xl flex items-center gap-1.5">
+          <span class="text-yellow-400 text-sm">⭐</span>
+          <span id="menuStars" class="text-sm font-bold text-yellow-200">0</span>
+        </div>
+        <div class="hud-btn px-2.5 py-1.5 rounded-xl hidden sm:flex items-center gap-1.5">
+          <span class="text-orange-400 text-sm">🔥</span>
+          <span id="menuStreak" class="text-sm font-bold text-orange-200">0</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="langToggleBtn" class="hud-btn px-2.5 py-1.5 rounded-xl text-xs font-extrabold text-sky-200" title="Switch Language">EN / اردو</button>
+        <button id="menuStatsBtn" class="hud-btn p-2 rounded-xl text-sky-300" title="Player Stats">📊</button>
+        <button id="menuHowToBtn" class="hud-btn p-2 rounded-xl text-sky-300" title="How to Play">❓</button>
+        <button id="menuSettingsBtn" class="hud-btn p-2 rounded-xl text-sky-300" title="Settings">⚙️</button>
+      </div>
+    </div>
+
+    <!-- Center Hero -->
+    <div class="flex flex-col items-center text-center my-auto py-3 w-full max-w-md">
+      <div class="w-14 h-14 sm:w-16 sm:h-16 mb-2 rounded-2xl bg-gradient-to-br from-sky-400/20 to-indigo-500/30 border border-sky-300/40 flex items-center justify-center shadow-[0_0_35px_rgba(56,189,248,0.25)] animate-float">
+        <span class="text-3xl">🧪</span>
+      </div>
+      <h1 data-i18n="title" class="text-3xl sm:text-4xl font-black tracking-tight text-white drop-shadow-lg">WATER SORT</h1>
+      <p data-i18n="subtitle" class="text-xs font-semibold tracking-widest text-sky-300 uppercase mt-0.5 mb-4">Bottle Puzzle Edition</p>
+
+      <!-- Main Action Buttons -->
+      <div class="w-full space-y-2.5">
+        <button id="playNowBtn" class="w-full py-3.5 rounded-2xl font-extrabold text-base sm:text-lg bg-gradient-to-r from-sky-500 via-cyan-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white shadow-[0_10px_25px_rgba(14,165,233,0.4)] transition transform hover:-translate-y-0.5 active:scale-95 flex items-center justify-center gap-2">
+          <span>▶</span>
+          <span id="playBtnLabel">PLAY LEVEL 1</span>
+        </button>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <button id="dailyChallengeBtn" class="py-2.5 px-3 rounded-2xl font-bold text-xs sm:text-sm bg-gradient-to-r from-amber-500/90 to-orange-500/90 hover:from-amber-400 hover:to-orange-400 text-white shadow-lg transition active:scale-95 flex items-center justify-center gap-1.5">
+            <span>🌟</span><span data-i18n="dailyBtn">Daily 14-Bottle</span>
+          </button>
+          <button id="mysteryModeBtn" class="py-2.5 px-3 rounded-2xl font-bold text-xs sm:text-sm bg-gradient-to-r from-purple-600/90 to-fuchsia-600/90 hover:from-purple-500 hover:to-fuchsia-500 text-white shadow-lg transition active:scale-95 flex items-center justify-center gap-1.5">
+            <span>❔</span><span data-i18n="mysteryBtn">Mystery (?) Mode</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <button id="levelsBtn" class="hud-btn py-2.5 rounded-2xl flex flex-col items-center justify-center gap-0.5">
+            <span class="text-base">🗺️</span>
+            <span data-i18n="levels" class="text-[11px] font-bold text-sky-100">Levels</span>
+          </button>
+          <button id="shopBtn" class="hud-btn py-2.5 rounded-2xl flex flex-col items-center justify-center gap-0.5">
+            <span class="text-base">🎨</span>
+            <span data-i18n="themes" class="text-[11px] font-bold text-sky-100">Themes</span>
+          </button>
+          <button id="achievementsBtn" class="hud-btn py-2.5 rounded-2xl flex flex-col items-center justify-center gap-0.5">
+            <span class="text-base">🏆</span>
+            <span data-i18n="badges" class="text-[11px] font-bold text-sky-100">Badges</span>
+          </button>
+          <button id="spinWheelBtn" class="hud-btn py-2.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 border-amber-400/30">
+            <span class="text-base">🎡</span>
+            <span data-i18n="spin" class="text-[11px] font-bold text-amber-200">Daily Spin</span>
+          </button>
+          <button id="builderBtn" class="hud-btn py-2.5 rounded-2xl flex flex-col items-center justify-center gap-0.5">
+            <span class="text-base">🛠️</span>
+            <span data-i18n="builder" class="text-[11px] font-bold text-sky-100">Builder</span>
+          </button>
+          <button id="watchAdCoinsBtn" class="hud-btn py-2.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 border-emerald-400/30">
+            <span class="text-base">🎬</span>
+            <span data-i18n="freeCoins" class="text-[11px] font-bold text-emerald-300">+50 Coins</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="text-[11px] text-slate-400/80 text-center">
+      Z: Undo • H: Hint • R: Restart • P: Pause
+    </div>
+  </div>
+
+  <!-- 3. IN-GAME HUD -->
+  <header id="gameHud" class="hidden absolute top-0 left-0 right-0 z-20 items-center justify-between px-2.5 py-2.5 sm:px-5 sm:py-3.5 pointer-events-none">
+    <div class="flex items-center gap-1.5 sm:gap-2.5 pointer-events-auto">
+      <button id="pauseBtn" class="hud-btn p-2 sm:px-3 sm:py-2 rounded-xl text-sm font-bold text-sky-200" title="Pause / Menu">⏸️</button>
+      <div class="hud-btn px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl flex items-center gap-1.5">
+        <span data-i18n="lvl" class="text-[11px] sm:text-xs font-semibold text-sky-300 uppercase">Lvl</span>
+        <span id="levelDisplay" class="text-sm sm:text-base font-extrabold text-white">1</span>
+      </div>
+      <div class="hud-btn px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl flex items-center gap-1.5">
+        <span data-i18n="moves" class="text-[11px] sm:text-xs font-semibold text-slate-300">Moves</span>
+        <span id="movesDisplay" class="text-sm sm:text-base font-bold text-white">0</span>
+      </div>
+      <div class="hud-btn px-2.5 py-1.5 rounded-xl hidden md:flex items-center gap-1.5">
+        <span class="text-xs text-slate-300">⏱️</span>
+        <span id="timerDisplay" class="text-sm font-bold text-white">00:00</span>
+      </div>
+      <div class="hud-btn px-2.5 py-1.5 rounded-xl hidden sm:flex items-center gap-1">
+        <span class="text-xs">🪙</span>
+        <span id="hudCoins" class="text-xs sm:text-sm font-bold text-amber-200">100</span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+      <button id="hintBtn" class="hud-btn px-2.5 py-2 sm:px-3 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1" title="Smart Hint (20 coins)">
+        <span>💡</span>
+        <span data-i18n="hint" class="hidden sm:inline">Hint</span>
+      </button>
+
+      <button id="undoBtn" class="hud-btn px-2.5 py-2 sm:px-3 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1" title="Undo Move (Z)">
+        <svg class="w-4 h-4 text-sky-300" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"/></svg>
+        <span data-i18n="undo" class="hidden sm:inline">Undo</span>
+        <span id="undoCount" class="text-[11px] bg-sky-500/30 text-sky-200 px-1.5 py-0.5 rounded-full">0</span>
+      </button>
+
+      <button id="addBottleBtn" class="hud-btn px-2.5 py-2 sm:px-3 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1" title="Add Extra Bottle">
+        <svg class="w-4 h-4 text-emerald-300" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
+        <span data-i18n="extraBottle" class="hidden sm:inline">Extra Bottle</span>
+      </button>
+
+      <button id="restartBtn" class="hud-btn px-2.5 py-2 sm:px-3 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1" title="Restart Level (R)">
+        <svg class="w-4 h-4 text-amber-300" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182"/></svg>
+        <span data-i18n="restart" class="hidden sm:inline">Restart</span>
+      </button>
+
+      <button id="soundBtn" class="hud-btn p-2 rounded-xl" title="Toggle Sound">
+        <svg id="soundOnIcon" class="w-4 h-4 text-sky-300" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z"/></svg>
+        <svg id="soundOffIcon" class="w-4 h-4 text-slate-400 hidden" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.25 9.75L19.5 12m0 0l2.25 2.25M19.5 12l2.25-2.25M19.5 12l-2.25 2.25m-10.5-6l4.72-4.72a.75.75 0 011.28.531V19.94a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.506-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.395C2.806 8.757 3.63 8.25 4.51 8.25H6.75z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Tip Bar & Toast -->
+  <div id="tipBar" class="hidden absolute bottom-14 left-1/2 -translate-x-1/2 z-10 pointer-events-none text-center px-4 py-1.5 rounded-full bg-slate-900/70 border border-slate-700/60 text-xs sm:text-sm text-sky-200/95 backdrop-blur-sm transition-opacity duration-300">
+    Tap a bottle to lift it, then tap another bottle to pour matching colors.
+  </div>
+  <div id="toastMsg" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2 rounded-full bg-sky-500/95 text-white text-xs sm:text-sm font-bold shadow-xl"></div>
+
+  <!-- ADMOB BANNER AD SLOT (Bottom) -->
+  <div id="admobBannerSlot" data-admob-app="ca-app-pub-5511508494087315~8527493059" data-admob-unit="ca-app-pub-5511508494087315/4581518341" class="fixed bottom-0 left-0 right-0 z-30 h-12 bg-slate-950/90 border-t border-slate-800/80 flex items-center justify-center px-3">
+    <div class="flex items-center gap-2 text-[11px] text-slate-400">
+      <span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold text-[10px]">AD</span>
+      <span>AdMob Banner Active (ca-app-pub-5511508494087315/4581518341)</span>
+    </div>
+  </div>
+
+  <!-- 4. WIN MODAL -->
+  <div id="winModal" class="fixed inset-0 z-30 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl">
+      <div id="winStarsRow" class="text-3xl mb-2 tracking-widest">⭐⭐⭐</div>
+      <h2 data-i18n="levelComplete" class="text-2xl sm:text-3xl font-extrabold text-white mb-1">Level Complete!</h2>
+      <p id="winStats" class="text-sm text-slate-300 mb-3">Sorted in 0 moves.</p>
+      <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/30 text-amber-200 text-xs font-bold mb-4">
+        <span>🪙</span><span id="winReward">+25 Coins Earned</span>
+      </div>
+      <button id="doubleCoinsAdBtn" class="w-full mb-3 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white shadow-lg transition">
+        🎬 Watch Ad for 2× Coins!
+      </button>
+      <div class="flex gap-3">
+        <button id="replayWinBtn" class="flex-1 py-3 rounded-xl font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" data-i18n="replay">Replay</button>
+        <button id="nextLevelBtn" class="flex-1 py-3 rounded-xl font-bold bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white shadow-lg transition" data-i18n="nextLevel">Next Level</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. PAUSE MODAL -->
+  <div id="pauseModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-3xl p-6 max-w-xs w-full text-center space-y-2.5">
+      <h2 data-i18n="paused" class="text-2xl font-extrabold text-white mb-2">Game Paused</h2>
+      <button id="resumeBtn" class="w-full py-3 rounded-xl font-bold bg-sky-500 hover:bg-sky-400 text-white transition" data-i18n="resume">▶ Resume</button>
+      <button id="pauseRestartBtn" class="w-full py-3 rounded-xl font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 transition" data-i18n="restartLevel">🔄 Restart Level</button>
+      <button id="pauseSkipBtn" class="w-full py-3 rounded-xl font-semibold bg-amber-600/80 hover:bg-amber-500 text-white transition">⏭️ Skip Level (50 🪙)</button>
+      <button id="pauseSettingsBtn" class="w-full py-3 rounded-xl font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 transition" data-i18n="settings">⚙️ Settings</button>
+      <button id="backToMenuBtn" class="w-full py-3 rounded-xl font-semibold bg-rose-600/80 hover:bg-rose-500 text-white transition" data-i18n="mainMenu">🏠 Main Menu</button>
+    </div>
+  </div>
+
+  <!-- 6. DAILY SPIN WHEEL MODAL -->
+  <div id="spinModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-3xl p-6 max-w-sm w-full text-center">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-xl font-extrabold text-white">🎡 Daily Spin Wheel</h2>
+        <button class="close-modal text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+      <div class="relative w-56 h-56 mx-auto my-4">
+        <div class="absolute -top-2 left-1/2 -translate-x-1/2 z-10 text-2xl">🔻</div>
+        <canvas id="wheelCanvas" width="224" height="224" class="w-full h-full rounded-full shadow-2xl border-4 border-amber-400/50"></canvas>
+      </div>
+      <p id="spinStatus" class="text-xs text-sky-200 mb-3">Spin once every day for free coins!</p>
+      <button id="spinNowBtn" class="w-full py-3 rounded-xl font-extrabold bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white shadow-lg transition">SPIN NOW!</button>
+    </div>
+  </div>
+
+  <!-- 7. CUSTOM LEVEL BUILDER MODAL -->
+  <div id="builderModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-3xl p-6 max-w-sm w-full space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xl font-extrabold text-white">🛠️ Custom Level Builder</h2>
+        <button class="close-modal text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+      <div class="space-y-3 text-sm">
+        <div>
+          <div class="flex justify-between mb-1"><span class="text-slate-300 font-semibold">Colors (Filled Bottles)</span><span id="builderColorsVal" class="font-bold text-sky-300">7</span></div>
+          <input id="builderColors" type="range" min="3" max="12" value="7" class="w-full accent-sky-400">
+        </div>
+        <div>
+          <div class="flex justify-between mb-1"><span class="text-slate-300 font-semibold">Empty Bottles</span><span id="builderEmptyVal" class="font-bold text-emerald-300">2</span></div>
+          <input id="builderEmpty" type="range" min="1" max="3" value="2" class="w-full accent-emerald-400">
+        </div>
+        <label class="flex items-center justify-between p-3 rounded-xl bg-slate-900/70 border border-slate-700/60 cursor-pointer">
+          <span class="font-semibold">❔ Mystery (?) Layers</span>
+          <input id="builderMystery" type="checkbox" class="w-5 h-5 accent-purple-400">
+        </label>
+      </div>
+      <button id="playCustomBtn" class="w-full py-3 rounded-xl font-extrabold bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white shadow-lg transition">▶ Play Custom Puzzle</button>
+    </div>
+  </div>
+
+  <!-- 8. REWARDED AD SIMULATOR MODAL -->
+  <div id="adOverlayModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/95 p-4">
+    <div class="glass-panel rounded-3xl p-6 max-w-sm w-full text-center space-y-4 border-amber-400/40">
+      <div class="text-xs font-bold uppercase tracking-widest text-amber-300">AdMob Rewarded Video</div>
+      <div class="w-16 h-16 mx-auto rounded-2xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-3xl animate-pulse">🎬</div>
+      <h3 class="text-lg font-extrabold text-white">Sponsored Ad Preview</h3>
+      <p class="text-xs text-slate-400">Replace this simulated ad hook with your AdMob Rewarded Ad SDK call.</p>
+      <div id="adCountdown" class="text-2xl font-black text-sky-300">3s</div>
+      <button id="claimAdRewardBtn" disabled class="w-full py-3 rounded-xl font-bold bg-emerald-500 disabled:opacity-40 text-white transition">Claim Reward</button>
+    </div>
+  </div>
+
+  <!-- 9. LEVEL SELECT / SHOP / ACHIEVEMENTS / SETTINGS / STATS / HOWTO -->
+  <div id="levelsModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-3xl p-5 sm:p-6 max-w-lg w-full max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-xl font-extrabold text-white">🗺️ Select Level</h2>
+        <button class="close-modal text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+      <div id="levelsGrid" class="grid grid-cols-5 gap-2.5 overflow-y-auto custom-scroll pr-1 py-1"></div>
+    </div>
+  </div>
+
+  <div id="shopModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-3xl p-5 sm:p-6 max-w-lg w-full max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-xl font-extrabold text-white">🎨 Themes & Bottles</h2>
+        <div class="flex items-center gap-3">
+          <span class="text-sm font-bold text-amber-300">🪙 <span id="shopCoins">100</span></span>
+          <button class="close-modal text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+        </div>
+      </div>
+      <div class="overflow-y-auto custom-scroll space-y-4 pr-1">
+        <button id="shopWatchAdBtn" class="w-full py-2.5 rounded-xl font-bold text-xs bg-emerald-600/80 hover:bg-emerald-500 text-white transition">🎬 Watch Ad for +50 Free Coins</button>
+        <div>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-sky-300 mb-2">Background Themes</h3>
+          <div id="bgThemesList" class="grid grid-cols-2 gap-2.5"></div>
+        </div>
+        <div>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-sky-300 mb-2">Bottle Shapes</h3>
+          <div id="bottleStylesList" class="grid grid-cols-2 gap-2.5"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="achievementsModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-3xl p-5 sm:p-6 max-w-md w-full max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-xl font-extrabold text-white">🏆 Achievements</h2>
+        <button class="close-modal text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+      <div id="achievementsList" class="space-y-2.5 overflow-y-auto custom-scroll pr-1"></div>
+    </div>
+  </div>
+
+  <div id="settingsModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-3xl p-5 sm:p-6 max-w-sm w-full space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xl font-extrabold text-white">⚙️ Settings</h2>
+        <button class="close-modal text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+      <div class="space-y-2.5">
+        <label class="flex items-center justify-between p-3 rounded-xl bg-slate-900/70 border border-slate-700/60 cursor-pointer">
+          <span class="text-sm font-semibold">🔊 Sound Effects</span>
+          <input id="settingSound" type="checkbox" class="w-5 h-5 accent-sky-400" checked>
+        </label>
+        <label class="flex items-center justify-between p-3 rounded-xl bg-slate-900/70 border border-slate-700/60 cursor-pointer">
+          <span class="text-sm font-semibold">🎵 Ambient Music</span>
+          <input id="settingMusic" type="checkbox" class="w-5 h-5 accent-sky-400">
+        </label>
+        <label class="flex items-center justify-between p-3 rounded-xl bg-slate-900/70 border border-slate-700/60 cursor-pointer">
+          <span class="text-sm font-semibold">👁️ Colorblind Symbols</span>
+          <input id="settingColorblind" type="checkbox" class="w-5 h-5 accent-sky-400">
+        </label>
+        <label class="flex items-center justify-between p-3 rounded-xl bg-slate-900/70 border border-slate-700/60 cursor-pointer">
+          <span class="text-sm font-semibold">📳 Haptic Vibration</span>
+          <input id="settingVibrate" type="checkbox" class="w-5 h-5 accent-sky-400" checked>
+        </label>
+      </div>
+      <button id="resetProgressBtn" class="w-full py-2.5 rounded-xl text-xs font-bold bg-rose-900/50 hover:bg-rose-800/70 text-rose-200 border border-rose-500/30 transition">Reset Saved Progress</button>
+    </div>
+  </div>
+
+  <div id="statsModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-3xl p-6 max-w-sm w-full">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-xl font-extrabold text-white">📊 Player Stats</h2>
+        <button class="close-modal text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+      <div id="statsContent" class="grid grid-cols-2 gap-3 text-center"></div>
+    </div>
+  </div>
+
+  <div id="howToModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-3xl p-6 max-w-sm w-full space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xl font-extrabold text-white">❓ How to Play</h2>
+        <button class="close-modal text-slate-400 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+      <ul class="text-sm text-slate-300 space-y-2 list-disc pl-5">
+        <li>Tap any bottle to lift it up, then tap another bottle to pour water into it.</li>
+        <li>You can only pour if the target bottle has space and its top color matches (or it is empty).</li>
+        <li>In <b>Mystery (?) Mode</b>, lower layers stay hidden until you pour the top layers away!</li>
+        <li>Solved bottles pop a golden cork on top. Use Hint, Undo, or Extra Bottle anytime!</li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+
+      const loadingScreen = document.getElementById('loadingScreen');
+      const loadingBar = document.getElementById('loadingBar');
+      const loadingLiquid = document.getElementById('loadingLiquid');
+      const loadingPercent = document.getElementById('loadingPercent');
+      const loadingTip = document.getElementById('loadingTip');
+      const mainMenu = document.getElementById('mainMenu');
+      const gameHud = document.getElementById('gameHud');
+      const tipBar = document.getElementById('tipBar');
+      const toastMsg = document.getElementById('toastMsg');
+
+      const winModal = document.getElementById('winModal');
+      const pauseModal = document.getElementById('pauseModal');
+      const levelsModal = document.getElementById('levelsModal');
+      const shopModal = document.getElementById('shopModal');
+      const achievementsModal = document.getElementById('achievementsModal');
+      const settingsModal = document.getElementById('settingsModal');
+      const statsModal = document.getElementById('statsModal');
+      const howToModal = document.getElementById('howToModal');
+      const spinModal = document.getElementById('spinModal');
+      const builderModal = document.getElementById('builderModal');
+      const adOverlayModal = document.getElementById('adOverlayModal');
+
+      const levelDisplay = document.getElementById('levelDisplay');
+      const movesDisplay = document.getElementById('movesDisplay');
+      const timerDisplay = document.getElementById('timerDisplay');
+      const hudCoins = document.getElementById('hudCoins');
+      const undoBtn = document.getElementById('undoBtn');
+      const undoCountEl = document.getElementById('undoCount');
+      const addBottleBtn = document.getElementById('addBottleBtn');
+      const restartBtn = document.getElementById('restartBtn');
+      const hintBtn = document.getElementById('hintBtn');
+      const pauseBtn = document.getElementById('pauseBtn');
+      const soundBtn = document.getElementById('soundBtn');
+      const soundOnIcon = document.getElementById('soundOnIcon');
+      const soundOffIcon = document.getElementById('soundOffIcon');
+      const winStats = document.getElementById('winStats');
+      const winStarsRow = document.getElementById('winStarsRow');
+      const winReward = document.getElementById('winReward');
+      const nextLevelBtn = document.getElementById('nextLevelBtn');
+      const replayWinBtn = document.getElementById('replayWinBtn');
+      const doubleCoinsAdBtn = document.getElementById('doubleCoinsAdBtn');
+
+      const playNowBtn = document.getElementById('playNowBtn');
+      const playBtnLabel = document.getElementById('playBtnLabel');
+      const dailyChallengeBtn = document.getElementById('dailyChallengeBtn');
+      const mysteryModeBtn = document.getElementById('mysteryModeBtn');
+      const levelsBtn = document.getElementById('levelsBtn');
+      const shopBtn = document.getElementById('shopBtn');
+      const achievementsBtn = document.getElementById('achievementsBtn');
+      const spinWheelBtn = document.getElementById('spinWheelBtn');
+      const builderBtn = document.getElementById('builderBtn');
+      const watchAdCoinsBtn = document.getElementById('watchAdCoinsBtn');
+      const langToggleBtn = document.getElementById('langToggleBtn');
+      const menuCoins = document.getElementById('menuCoins');
+      const menuStars = document.getElementById('menuStars');
+      const menuStreak = document.getElementById('menuStreak');
+
+      const I18N = {
+        en: {
+          title: 'WATER SORT', subtitle: 'Bottle Puzzle Edition',
+          dailyBtn: 'Daily 14-Bottle', mysteryBtn: 'Mystery (?) Mode',
+          levels: 'Levels', themes: 'Themes', badges: 'Badges', spin: 'Daily Spin',
+          builder: 'Builder', freeCoins: '+50 Coins', lvl: 'Lvl', moves: 'Moves',
+          hint: 'Hint', undo: 'Undo', extraBottle: 'Extra Bottle', restart: 'Restart',
+          levelComplete: 'Level Complete!', replay: 'Replay', nextLevel: 'Next Level',
+          paused: 'Game Paused', resume: '▶ Resume', restartLevel: '🔄 Restart Level',
+          settings: '⚙️ Settings', mainMenu: '🏠 Main Menu'
+        },
+        ur: {
+          title: 'واٹر سورٹ', subtitle: 'بوتل پزل گیم',
+          dailyBtn: 'روزانہ 14 بوتل', mysteryBtn: 'مسٹری (?) موڈ',
+          levels: 'لیولز', themes: 'تھیمز', badges: 'اعزازات', spin: 'ڈیلی اسپن',
+          builder: 'کسٹم گیم', freeCoins: '+50 سکے', lvl: 'لیول', moves: 'چالیں',
+          hint: 'مدد', undo: 'واپس', extraBottle: 'اضافی بوتل', restart: 'دوبارہ',
+          levelComplete: 'لیول مکمل!', replay: 'دوبارہ کھیلیں', nextLevel: 'اگلا لیول',
+          paused: 'گیم رکی ہے', resume: '▶ جاری رکھیں', restartLevel: '🔄 دوبارہ شروع',
+          settings: '⚙️ سیٹنگز', mainMenu: '🏠 مین مینو'
+        }
+      };
+
+      const CAPACITY = 4;
+      const PALETTE = [
+        '#f97316', '#ec4899', '#06b6d4', '#84cc16',
+        '#7c3aed', '#facc15', '#ef4444', '#3b82f6',
+        '#9ca3af', '#d6b88d', '#b45309', '#14b8a6'
+      ];
+      const SYMBOLS = ['●', '▲', '■', '★', '◆', '✚', '✖', '▼', '◉', '☀', '☾', '⬢'];
+
+      const BG_THEMES = [
+        { id: 'night', name: 'Night Forest', price: 0, top: '#071128', mid: '#0e2046', bot: '#132a57', moon: 'rgba(224,242,254,0.22)' },
+        { id: 'sunset', name: 'Sunset Dusk', price: 60, top: '#1e1035', mid: '#581c5c', bot: '#9d2b57', moon: 'rgba(253,186,116,0.32)' },
+        { id: 'aurora', name: 'Aurora Sky', price: 100, top: '#041b1e', mid: '#083d42', bot: '#0f5e4e', moon: 'rgba(110,231,183,0.28)' },
+        { id: 'ocean', name: 'Deep Ocean', price: 120, top: '#04122b', mid: '#082a59', bot: '#0c447c', moon: 'rgba(125,211,252,0.25)' }
+      ];
+
+      const BOTTLE_STYLES = [
+        { id: 'classic', name: 'Classic Bottle', price: 0, icon: '🍾' },
+        { id: 'tube', name: 'Crystal Tube', price: 50, icon: '🧪' },
+        { id: 'flask', name: 'Lab Flask', price: 90, icon: '⚗️' },
+        { id: 'potion', name: 'Potion Vial', price: 120, icon: '🏺' }
+      ];
+
+      const ACHIEVEMENTS = [
+        { id: 'first_win', title: 'First Pour', desc: 'Complete your first level', reward: 20, check: s => s.wins >= 1 },
+        { id: 'five_wins', title: 'Color Master', desc: 'Win 5 levels', reward: 40, check: s => s.wins >= 5 },
+        { id: 'ten_wins', title: 'Puzzle Pro', desc: 'Win 10 levels', reward: 75, check: s => s.wins >= 10 },
+        { id: 'no_undo', title: 'Pure Precision', desc: 'Win a level without using Undo', reward: 30, check: s => s.noUndoWins >= 1 },
+        { id: 'bottles_25', title: 'Bottle Collector', desc: 'Sort 25 full bottles', reward: 35, check: s => s.bottlesSorted >= 25 },
+        { id: 'daily_win', title: 'Daily Hero', desc: 'Complete a Daily 14-Bottle Challenge', reward: 50, check: s => s.dailyWins >= 1 }
+      ];
+
+      let save = {
+        unlockedLevel: 1, coins: 100, stars: {}, streak: 0, lang: 'en',
+        lastSpinDate: '', bgTheme: 'night', bottleStyle: 'classic',
+        ownedBgs: ['night'], ownedBottles: ['classic'], achievements: [],
+        stats: { wins: 0, moves: 0, bottlesSorted: 0, noUndoWins: 0, dailyWins: 0 },
+        settings: { sound: true, music: false, colorblind: false, vibrate: true }
+      };
+
+      function loadSave() {
+        try {
+          const raw = localStorage.getItem('water_sort_save_v2');
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            save = { ...save, ...parsed, stats: { ...save.stats, ...(parsed.stats || {}) }, settings: { ...save.settings, ...(parsed.settings || {}) } };
+          }
+        } catch (_) {}
+      }
+
+      function persistSave() {
+        try { localStorage.setItem('water_sort_save_v2', JSON.stringify(save)); } catch (_) {}
+      }
+
+      function applyLanguage() {
+        const dict = I18N[save.lang] || I18N.en;
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+          const key = el.getAttribute('data-i18n');
+          if (dict[key]) el.textContent = dict[key];
+        });
+        playBtnLabel.textContent = save.lang === 'ur' ? `لیول ${save.unlockedLevel} کھیلیں` : `PLAY LEVEL ${save.unlockedLevel}`;
+      }
+
+      // Web Audio API
+      let audioCtx = null;
+      let musicInterval = null;
+
+      function ensureAudio() {
+        if (!save.settings.sound && !save.settings.music) return null;
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        return audioCtx;
+      }
+
+      function playTone(freq, type, dur, vol = 0.1) {
+        if (!save.settings.sound) return;
+        const ac = ensureAudio();
+        if (!ac) return;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, ac.currentTime);
+        gain.gain.setValueAtTime(vol, ac.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
+        osc.connect(gain).connect(ac.destination);
+        osc.start();
+        osc.stop(ac.currentTime + dur + 0.02);
+      }
+
+      function playSelectSound() { playTone(520, 'sine', 0.08, 0.1); }
+      function playPourSound(dur = 0.45) {
+        if (!save.settings.sound) return;
+        const ac = ensureAudio();
+        if (!ac) return;
+        const now = ac.currentTime;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(280, now);
+        osc.frequency.exponentialRampToValueAtTime(540, now + dur * 0.85);
+        gain.gain.setValueAtTime(0.01, now);
+        gain.gain.linearRampToValueAtTime(0.13, now + 0.06);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(gain).connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.02);
+      }
+      function playCompleteBottleSound() {
+        [523.25, 659.25, 783.99].forEach((f, i) => setTimeout(() => playTone(f, 'sine', 0.22, 0.11), i * 60));
+      }
+      function playWinSound() {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => setTimeout(() => playTone(f, 'triangle', 0.35, 0.14), i * 90));
+      }
+      function playInvalidSound() { playTone(150, 'sawtooth', 0.12, 0.07); }
+
+      function updateMusicLoop() {
+        if (musicInterval) { clearInterval(musicInterval); musicInterval = null; }
+        if (!save.settings.music) return;
+        const scale = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25];
+        musicInterval = setInterval(() => {
+          if (!save.settings.music) return;
+          const ac = ensureAudio();
+          if (!ac) return;
+          const f = scale[Math.floor(Math.random() * scale.length)];
+          const osc = ac.createOscillator();
+          const g = ac.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, ac.currentTime);
+          g.gain.setValueAtTime(0.001, ac.currentTime);
+          g.gain.linearRampToValueAtTime(0.03, ac.currentTime + 0.2);
+          g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 1.5);
+          osc.connect(g).connect(ac.destination);
+          osc.start();
+          osc.stop(ac.currentTime + 1.55);
+        }, 1600);
+      }
+
+      function vibrate(ms = 18) {
+        if (save.settings.vibrate && navigator.vibrate) {
+          try { navigator.vibrate(ms); } catch (_) {}
+        }
+      }
+
+      function showToast(msg) {
+        toastMsg.textContent = msg;
+        toastMsg.classList.remove('hidden');
+        clearTimeout(toastMsg._timer);
+        toastMsg._timer = setTimeout(() => toastMsg.classList.add('hidden'), 2400);
+      }
+
+      // Game State
+      let screenMode = 'loading';
+      let currentLevel = 1;
+      let isDailyMode = false;
+      let isMysteryMode = false;
+      let customConfig = null; // { colors, empty }
+      let bottles = [];
+      let revealedCounts = []; // how many layers from top are revealed (in mystery mode, starts at 1 per non-empty bottle)
+      let corkAnim = {}; // bottleIdx -> startTime
+      let initialBottles = [];
+      let history = [];
+      let moves = 0;
+      let usedUndoThisLevel = false;
+      let elapsedSec = 0;
+      let timerInterval = null;
+      let selectedIdx = -1;
+      let extraBottleUsed = false;
+      let isWon = false;
+      let isPaused = false;
+      let pourAnim = null;
+      let hintPair = null;
+      let shakeInfo = { idx: -1, until: 0 };
+      let particles = [];
+      let floatingTexts = [];
+      let comboCount = 0;
+      let lastWinReward = 0;
+      let doubledThisWin = false;
+
+      let stars = [];
+      let trees = [];
+      let layout = [];
+
+      function initScenery() {
+        stars = Array.from({ length: 65 }, () => ({
+          x: Math.random(), y: Math.random() * 0.72,
+          r: Math.random() * 1.6 + 0.4, alpha: Math.random() * 0.6 + 0.25,
+          twinkleSpeed: Math.random() * 2 + 1
+        }));
+        trees = Array.from({ length: 28 }, (_, i) => ({
+          x: i / 27 + (Math.random() - 0.5) * 0.03,
+          h: 45 + Math.random() * 70, w: 22 + Math.random() * 24
+        }));
+      }
+
+      function getColorCountForLevel(lvl) {
+        if (customConfig) return customConfig.colors;
+        if (isDailyMode) return 12;
+        if (lvl === 1) return 5;
+        if (lvl === 2) return 7;
+        if (lvl === 3) return 9;
+        if (lvl === 4) return 10;
+        return Math.min(12, 10 + Math.floor((lvl - 4) / 2));
+      }
+
+      function generateLevel(lvl) {
+        const numColors = getColorCountForLevel(lvl);
+        const numEmpty = customConfig ? customConfig.empty : 2;
+        const pool = [];
+        for (let c = 0; c < numColors; c++) {
+          for (let k = 0; k < CAPACITY; k++) pool.push(c);
+        }
+        let seed = isDailyMode ? parseInt(new Date().toISOString().slice(0, 10).replace(/-/g, ''), 10) : 0;
+        const rand = () => {
+          if (!isDailyMode) return Math.random();
+          seed = (seed * 1664525 + 1013904223) % 4294967296;
+          return seed / 4294967296;
+        };
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(rand() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        const result = [];
+        for (let b = 0; b < numColors; b++) result.push(pool.slice(b * CAPACITY, (b + 1) * CAPACITY));
+        for (let b = 0; b < numColors; b++) {
+          if (result[b].every(c => c === result[b][0])) {
+            const nextB = (b + 1) % numColors;
+            [result[b][CAPACITY - 1], result[nextB][0]] = [result[nextB][0], result[b][CAPACITY - 1]];
+          }
+        }
+        for (let e = 0; e < numEmpty; e++) result.push([]);
+        return result;
+      }
+
+      function startTimer() {
+        clearInterval(timerInterval);
+        timerInterval = setInterval(() => {
+          if (screenMode === 'playing' && !isPaused && !isWon) {
+            elapsedSec++;
+            const m = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+            const s = String(elapsedSec % 60).padStart(2, '0');
+            timerDisplay.textContent = `${m}:${s}`;
+          }
+        }, 1000);
+      }
+
+      function startLevel(lvl, reuseInitial = false, opts = {}) {
+        isDailyMode = !!opts.daily;
+        isMysteryMode = !!opts.mystery;
+        customConfig = opts.custom || null;
+        currentLevel = lvl;
+        if (!reuseInitial) initialBottles = generateLevel(lvl);
+        bottles = initialBottles.map(b => [...b]);
+        // In mystery mode, only top layer (index length-1) is revealed initially
+        revealedCounts = bottles.map(b => isMysteryMode ? Math.max(0, b.length - 1) : 0);
+        corkAnim = {};
+        history = [];
+        moves = 0;
+        usedUndoThisLevel = false;
+        elapsedSec = 0;
+        timerDisplay.textContent = '00:00';
+        selectedIdx = -1;
+        pourAnim = null;
+        hintPair = null;
+        extraBottleUsed = false;
+        isWon = false;
+        isPaused = false;
+        comboCount = 0;
+        doubledThisWin = false;
+        particles = [];
+        floatingTexts = [];
+
+        screenMode = 'playing';
+        mainMenu.classList.add('hidden');
+        mainMenu.classList.remove('flex');
+        gameHud.classList.remove('hidden');
+        gameHud.classList.add('flex');
+        tipBar.classList.remove('hidden');
+        tipBar.style.opacity = '1';
+        winModal.classList.add('hidden');
+        winModal.classList.remove('flex');
+        pauseModal.classList.add('hidden');
+        pauseModal.classList.remove('flex');
+
+        computeLayout();
+        updateHUD();
+        startTimer();
+      }
+
+      function goToMenu() {
+        screenMode = 'menu';
+        isPaused = false;
+        clearInterval(timerInterval);
+        gameHud.classList.add('hidden');
+        gameHud.classList.remove('flex');
+        tipBar.classList.add('hidden');
+        winModal.classList.add('hidden');
+        pauseModal.classList.add('hidden');
+        mainMenu.classList.remove('hidden');
+        mainMenu.classList.add('flex');
+        refreshMenuUI();
+      }
+
+      function refreshMenuUI() {
+        menuCoins.textContent = save.coins;
+        menuStars.textContent = Object.values(save.stars).reduce((a, b) => a + b, 0);
+        menuStreak.textContent = save.streak;
+        applyLanguage();
+      }
+
+      function updateHUD() {
+        levelDisplay.textContent = isDailyMode ? 'DAILY' : isMysteryMode ? 'MYSTERY' : customConfig ? 'CUSTOM' : currentLevel;
+        movesDisplay.textContent = moves;
+        hudCoins.textContent = save.coins;
+        undoCountEl.textContent = history.length;
+        undoBtn.disabled = history.length === 0 || !!pourAnim || isWon;
+        addBottleBtn.disabled = extraBottleUsed || bottles.length >= 16 || !!pourAnim || isWon;
+        soundOnIcon.classList.toggle('hidden', !save.settings.sound);
+        soundOffIcon.classList.toggle('hidden', save.settings.sound);
+      }
+
+      function isBottleSolved(b) {
+        return b.length === CAPACITY && b.every(c => c === b[0]);
+      }
+
+      function checkWin() {
+        return bottles.every(b => b.length === 0 || isBottleSolved(b));
+      }
+
+      function canPour(srcIdx, dstIdx) {
+        if (srcIdx === dstIdx) return false;
+        const src = bottles[srcIdx];
+        const dst = bottles[dstIdx];
+        if (src.length === 0 || dst.length >= CAPACITY) return false;
+        if (isBottleSolved(src)) return false;
+        const topColor = src[src.length - 1];
+        if (dst.length === 0) return true;
+        return dst[dst.length - 1] === topColor;
+      }
+
+      function getPourCount(srcIdx, dstIdx) {
+        const src = bottles[srcIdx];
+        const dst = bottles[dstIdx];
+        const topColor = src[src.length - 1];
+        const hiddenLimit = revealedCounts[srcIdx] || 0;
+        let sameCount = 0;
+        for (let i = src.length - 1; i >= hiddenLimit; i--) {
+          if (src[i] === topColor) sameCount++;
+          else break;
+        }
+        return Math.min(sameCount, CAPACITY - dst.length);
+      }
+
+      function spawnSplash(x, y, color) {
+        for (let i = 0; i < 10; i++) {
+          particles.push({
+            x, y, vx: (Math.random() - 0.5) * 3.5, vy: -Math.random() * 3.5 - 1,
+            r: Math.random() * 3 + 1.5, color, life: 1
+          });
+        }
+      }
+
+      function executePour(srcIdx, dstIdx) {
+        const count = getPourCount(srcIdx, dstIdx);
+        if (count <= 0) return;
+
+        history.push({ bottles: bottles.map(b => [...b]), revealed: [...revealedCounts] });
+        const color = bottles[srcIdx][bottles[srcIdx].length - 1];
+        const srcStartCount = bottles[srcIdx].length;
+        const dstStartCount = bottles[dstIdx].length;
+
+        for (let i = 0; i < count; i++) bottles[dstIdx].push(bottles[srcIdx].pop());
+        if (revealedCounts[srcIdx] > 0 && bottles[srcIdx].length <= revealedCounts[srcIdx]) {
+          revealedCounts[srcIdx] = Math.max(0, bottles[srcIdx].length - 1);
+        }
+        moves++;
+        save.stats.moves++;
+        selectedIdx = -1;
+        hintPair = null;
+        tipBar.style.opacity = '0';
+
+        const duration = 360 + count * 65;
+        pourAnim = { srcIdx, dstIdx, color, count, startTime: performance.now(), duration, srcStartCount, dstStartCount };
+        playPourSound(duration / 1000);
+        vibrate(14);
+        updateHUD();
+      }
+
+      function checkAchievements() {
+        for (const a of ACHIEVEMENTS) {
+          if (!save.achievements.includes(a.id) && a.check(save.stats)) {
+            save.achievements.push(a.id);
+            save.coins += a.reward;
+            showToast(`🏆 Unlocked: ${a.title} (+${a.reward} 🪙)`);
+          }
+        }
+      }
+
+      function handleWin() {
+        isWon = true;
+        playWinSound();
+        if (typeof confetti === 'function') confetti({ particleCount: 95, spread: 75, origin: { y: 0.6 } });
+
+        const targetMoves = getColorCountForLevel(currentLevel) * 3.2;
+        const starsEarned = moves <= targetMoves ? 3 : moves <= targetMoves * 1.45 ? 2 : 1;
+        lastWinReward = isDailyMode ? 50 : isMysteryMode ? 40 : 15 + starsEarned * 5;
+
+        save.coins += lastWinReward;
+        save.streak++;
+        save.stats.wins++;
+        if (!usedUndoThisLevel) save.stats.noUndoWins++;
+        if (isDailyMode) save.stats.dailyWins++;
+        if (!isDailyMode && !isMysteryMode && !customConfig) {
+          save.stars[currentLevel] = Math.max(save.stars[currentLevel] || 0, starsEarned);
+          if (currentLevel >= save.unlockedLevel) save.unlockedLevel = currentLevel + 1;
+        }
+        checkAchievements();
+        persistSave();
+
+        winStarsRow.textContent = '⭐'.repeat(starsEarned) + '☆'.repeat(3 - starsEarned);
+        winStats.textContent = `Sorted in ${moves} moves (${timerDisplay.textContent}).`;
+        winReward.textContent = `+${lastWinReward} Coins Earned`;
+        doubleCoinsAdBtn.disabled = false;
+        doubleCoinsAdBtn.classList.remove('opacity-50');
+        winModal.classList.remove('hidden');
+        winModal.classList.add('flex');
+        updateHUD();
+      }
+
+      // AdMob Configuration (Real Ad Unit IDs)
+      const ADMOB_CONFIG = {
+        appId: 'ca-app-pub-5511508494087315~8527493059',
+        bannerId: 'ca-app-pub-5511508494087315/4581518341',
+        interstitialId: 'ca-app-pub-5511508494087315/3587680071',
+        rewardedInterstitialId: 'ca-app-pub-5511508494087315/9961516738',
+        rewardedId: 'ca-app-pub-5511508494087315/5901329716'
+      };
+
+      async function initNativeAdMob() {
+        const capAdMob = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob;
+        if (capAdMob) {
+          try {
+            await capAdMob.initialize({ requestTrackingAuthorization: true });
+            await capAdMob.showBanner({ adId: ADMOB_CONFIG.bannerId, position: 'BOTTOM_CENTER' });
+          } catch (_) {}
+        }
+      }
+
+      async function showInterstitialAd() {
+        const capAdMob = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob;
+        if (capAdMob) {
+          try {
+            await capAdMob.prepareInterstitial({ adId: ADMOB_CONFIG.interstitialId });
+            await capAdMob.showInterstitial();
+          } catch (_) {}
+        }
+      }
+
+      // AdMob Rewarded Ad Hook
+      async function triggerRewardedAd(onReward, useRewardedInterstitial = false) {
+        const unitId = useRewardedInterstitial ? ADMOB_CONFIG.rewardedInterstitialId : ADMOB_CONFIG.rewardedId;
+        const capAdMob = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob;
+        if (capAdMob) {
+          try {
+            await capAdMob.prepareRewardVideoAd({ adId: unitId });
+            const res = await capAdMob.showRewardVideoAd();
+            if (res) { onReward(); return; }
+          } catch (_) {}
+        }
+        const cdEl = document.getElementById('adCountdown');
+        const btn = document.getElementById('claimAdRewardBtn');
+        let sec = 3;
+        cdEl.textContent = `${sec}s`;
+        btn.disabled = true;
+        adOverlayModal.classList.remove('hidden');
+        adOverlayModal.classList.add('flex');
+
+        const iv = setInterval(() => {
+          sec--;
+          if (sec > 0) {
+            cdEl.textContent = `${sec}s`;
+          } else {
+            clearInterval(iv);
+            cdEl.textContent = 'Ready!';
+            btn.disabled = false;
+          }
+        }, 1000);
+
+        btn.onclick = () => {
+          adOverlayModal.classList.add('hidden');
+          onReward();
+        };
+      }
+
+      // Layout
+      function computeLayout() {
+        const dpr = window.devicePixelRatio || 1;
+        const w = canvas.width / dpr;
+        const h = canvas.height / dpr;
+        const n = bottles.length;
+
+        const topPad = 76;
+        const bottomPad = 68;
+        const sidePad = 24;
+        const availW = Math.max(200, w - sidePad * 2);
+        const availH = Math.max(220, h - topPad - bottomPad);
+
+        let rows = 1;
+        if (n > 5) rows = 2;
+        if (w < 460 && n > 10) rows = 3;
+
+        const maxPerRow = Math.ceil(n / rows);
+        const rowGap = Math.min(36, availH * 0.08);
+        const maxBottleH = (availH - rowGap * (rows - 1)) / rows;
+        const maxBottleW = Math.min(availW / maxPerRow * 0.72, maxBottleH * 0.36, 74);
+        const bottleW = Math.max(32, maxBottleW);
+        const bottleH = Math.min(maxBottleH, bottleW * 3.05);
+        const colGap = Math.min(bottleW * 0.55, (availW - maxPerRow * bottleW) / Math.max(1, maxPerRow - 1));
+
+        layout = [];
+        let idx = 0;
+        const totalBlockH = rows * bottleH + (rows - 1) * rowGap;
+        const startY = topPad + (availH - totalBlockH) / 2;
+
+        for (let r = 0; r < rows; r++) {
+          const remaining = n - idx;
+          const colsInRow = r < rows - 1 ? Math.ceil(n / rows) : remaining;
+          const rowWidth = colsInRow * bottleW + (colsInRow - 1) * colGap;
+          const startX = (w - rowWidth) / 2;
+          const y = startY + r * (bottleH + rowGap);
+
+          for (let c = 0; c < colsInRow; c++) {
+            layout.push({ x: startX + c * (bottleW + colGap), y, w: bottleW, h: bottleH });
+            idx++;
+          }
+        }
+      }
+
+      function drawBottlePath(c, x, y, w, h) {
+        const style = save.bottleStyle;
+        const cx = x + w / 2;
+
+        if (style === 'tube') {
+          const r = w * 0.45;
+          c.beginPath();
+          c.moveTo(x + 4, y + 4);
+          c.lineTo(x + w - 4, y + 4);
+          c.lineTo(x + w - 4, y + h - r);
+          c.quadraticCurveTo(x + w - 4, y + h, cx, y + h);
+          c.quadraticCurveTo(x + 4, y + h, x + 4, y + h - r);
+          c.closePath();
+          return;
+        }
+        if (style === 'flask') {
+          const neckW = w * 0.36, neckH = h * 0.25, r = 10;
+          c.beginPath();
+          c.moveTo(cx - neckW / 2 - 3, y);
+          c.lineTo(cx + neckW / 2 + 3, y);
+          c.lineTo(cx + neckW / 2, y + neckH);
+          c.lineTo(x + w, y + h - r);
+          c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+          c.lineTo(x + r, y + h);
+          c.quadraticCurveTo(x, y + h, x, y + h - r);
+          c.lineTo(cx - neckW / 2, y + neckH);
+          c.closePath();
+          return;
+        }
+        const neckW = style === 'potion' ? w * 0.42 : w * 0.52;
+        const neckH = h * 0.14, lipH = h * 0.045, shoulderH = h * 0.10;
+        const bodyY = y + neckH + shoulderH;
+        const r = Math.min(w * (style === 'potion' ? 0.42 : 0.22), 20);
+        const neckLeft = cx - neckW / 2, neckRight = cx + neckW / 2;
+
+        c.beginPath();
+        c.moveTo(neckLeft - 3, y);
+        c.lineTo(neckRight + 3, y);
+        c.arcTo(neckRight + 5, y, neckRight + 5, y + lipH, 3);
+        c.lineTo(neckRight + 3, y + lipH);
+        c.lineTo(neckRight, y + neckH);
+        c.bezierCurveTo(neckRight, y + neckH + shoulderH * 0.45, x + w, y + neckH + shoulderH * 0.55, x + w, bodyY);
+        c.lineTo(x + w, y + h - r);
+        c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        c.lineTo(x + r, y + h);
+        c.quadraticCurveTo(x, y + h, x, y + h - r);
+        c.lineTo(x, bodyY);
+        c.bezierCurveTo(x, y + neckH + shoulderH * 0.55, neckLeft, y + neckH + shoulderH * 0.45, neckLeft, y + neckH);
+        c.lineTo(neckLeft - 3, y + lipH);
+        c.lineTo(neckLeft - 5, y + lipH);
+        c.arcTo(neckLeft - 5, y, neckLeft - 3, y, 3);
+        c.closePath();
+      }
+
+      function drawBottle(idx, now) {
+        const box = layout[idx];
+        if (!box) return;
+
+        let { x, y, w, h } = box;
+        let angle = 0;
+
+        if (shakeInfo.idx === idx && now < shakeInfo.until) {
+          x += Math.sin(now * 0.08) * 6;
+        }
+
+        let segments = bottles[idx];
+        let topPourFraction = 0;
+
+        if (pourAnim) {
+          const t = Math.min(1, (now - pourAnim.startTime) / pourAnim.duration);
+          if (idx === pourAnim.srcIdx) {
+            const dstBox = layout[pourAnim.dstIdx];
+            const pourRight = dstBox.x >= box.x;
+            const targetX = pourRight ? dstBox.x - w * 0.45 : dstBox.x + dstBox.w - w * 0.55;
+            const targetY = Math.max(52, dstBox.y - h * 0.38);
+
+            let moveT = t < 0.25 ? t / 0.25 : t <= 0.8 ? 1 : 1 - (t - 0.8) / 0.2;
+            const smoothMove = moveT * moveT * (3 - 2 * moveT);
+            x = x + (targetX - x) * smoothMove;
+            y = y + (targetY - y) * smoothMove;
+            angle = (pourRight ? 1 : -1) * 1.15 * smoothMove;
+
+            const pourProgress = Math.max(0, Math.min(1, (t - 0.22) / 0.56));
+            const remainingFloat = pourAnim.srcStartCount - pourAnim.count * pourProgress;
+            const fullCount = Math.floor(remainingFloat);
+            const frac = remainingFloat - fullCount;
+
+            segments = [];
+            const baseSegs = bottles[idx];
+            for (let i = 0; i < fullCount; i++) segments.push(i < baseSegs.length ? baseSegs[i] : pourAnim.color);
+            if (frac > 0.02) { segments.push(pourAnim.color); topPourFraction = frac; }
+          } else if (idx === pourAnim.dstIdx) {
+            const pourProgress = Math.max(0, Math.min(1, (t - 0.25) / 0.55));
+            const currentFloat = pourAnim.dstStartCount + pourAnim.count * pourProgress;
+            const fullCount = Math.floor(currentFloat);
+            const frac = currentFloat - fullCount;
+
+            segments = bottles[idx].slice(0, fullCount);
+            if (frac > 0.02 && fullCount < bottles[idx].length) {
+              segments.push(bottles[idx][fullCount]);
+              topPourFraction = frac;
+            }
+          }
+        } else if (idx === selectedIdx) {
+          y -= 16;
+        }
+
+        const isHinted = hintPair && now < hintPair.until && (hintPair.src === idx || hintPair.dst === idx);
+
+        ctx.save();
+        const cx = x + w / 2, cy = y + h / 2;
+        ctx.translate(cx, cy);
+        ctx.rotate(angle);
+        ctx.translate(-cx, -cy);
+
+        if ((idx === selectedIdx && !pourAnim) || isHinted) {
+          ctx.shadowColor = isHinted ? 'rgba(250, 204, 21, 0.8)' : 'rgba(56, 189, 248, 0.55)';
+          ctx.shadowBlur = 18;
+        }
+
+        ctx.save();
+        drawBottlePath(ctx, x, y, w, h);
+        ctx.clip();
+
+        ctx.fillStyle = 'rgba(15, 28, 60, 0.42)';
+        ctx.fillRect(x - 10, y - 10, w + 20, h + 20);
+
+        const bodyHeight = h * 0.74 - 2;
+        const segH = bodyHeight / CAPACITY;
+        const hiddenLimit = revealedCounts[idx] || 0;
+
+        for (let s = 0; s < segments.length; s++) {
+          const isTopPartial = (s === segments.length - 1 && topPourFraction > 0);
+          const drawH = isTopPartial ? segH * topPourFraction : segH;
+          const segY = y + h - 2 - s * segH - drawH;
+          const isMysteryHidden = isMysteryMode && s < hiddenLimit;
+
+          if (isMysteryHidden) {
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(x - 2, segY, w + 4, drawH + 1);
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = `bold ${Math.max(12, Math.floor(w * 0.34))}px Inter, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('?', x + w / 2, segY + drawH / 2);
+          } else {
+            const colorIdx = segments[s] % PALETTE.length;
+            ctx.fillStyle = PALETTE[colorIdx];
+            ctx.fillRect(x - 2, segY, w + 4, drawH + 1);
+            if (s === segments.length - 1) {
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+              ctx.fillRect(x - 2, segY, w + 4, Math.min(4, drawH));
+            }
+            if (save.settings.colorblind && drawH > 12) {
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+              ctx.font = `bold ${Math.max(10, Math.floor(w * 0.26))}px Inter, sans-serif`;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(SYMBOLS[colorIdx], x + w / 2, segY + drawH / 2);
+            }
+          }
+        }
+        ctx.restore();
+
+        ctx.shadowBlur = 0;
+        drawBottlePath(ctx, x, y, w, h);
+        ctx.lineWidth = idx === selectedIdx || isHinted ? 2.6 : 1.9;
+        ctx.strokeStyle = isHinted ? '#facc15' : (idx === selectedIdx ? 'rgba(125, 211, 252, 0.95)' : 'rgba(203, 213, 225, 0.55)');
+        ctx.stroke();
+
+        ctx.beginPath();
+        const hlX = x + w * 0.18;
+        ctx.moveTo(hlX, y + h * 0.30);
+        ctx.lineTo(hlX, y + h * 0.88);
+        ctx.lineWidth = Math.max(1.5, w * 0.05);
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+        ctx.stroke();
+
+        // Cork / Cap Pop Animation on Solved Bottle
+        if (isBottleSolved(bottles[idx]) && !pourAnim) {
+          const animT = corkAnim[idx] ? Math.min(1, (now - corkAnim[idx]) / 350) : 1;
+          const dropOffset = (1 - animT) * -22;
+          const corkW = w * 0.44;
+          const corkH = Math.max(10, h * 0.09);
+          const corkX = x + (w - corkW) / 2;
+          const corkY = y - corkH * 0.45 + dropOffset;
+
+          ctx.fillStyle = '#d97706';
+          ctx.beginPath();
+          ctx.roundRect(corkX, corkY, corkW, corkH, 4);
+          ctx.fill();
+          ctx.strokeStyle = '#fde68a';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      function drawPourStream(now) {
+        if (!pourAnim) return;
+        const t = (now - pourAnim.startTime) / pourAnim.duration;
+        if (t < 0.22 || t > 0.78) return;
+        const srcBox = layout[pourAnim.srcIdx];
+        const dstBox = layout[pourAnim.dstIdx];
+        const pourRight = dstBox.x >= srcBox.x;
+        const streamX = dstBox.x + dstBox.w / 2 + (pourRight ? -4 : 4);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(streamX, Math.max(52, dstBox.y - srcBox.h * 0.22));
+        ctx.lineTo(dstBox.x + dstBox.w / 2, dstBox.y + dstBox.h - 10);
+        ctx.strokeStyle = PALETTE[pourAnim.color % PALETTE.length];
+        ctx.lineWidth = Math.max(4, dstBox.w * 0.11);
+        ctx.lineCap = 'round';
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawBackground(w, h, now) {
+        const theme = BG_THEMES.find(t => t.id === save.bgTheme) || BG_THEMES[0];
+        const grad = ctx.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, theme.top);
+        grad.addColorStop(0.55, theme.mid);
+        grad.addColorStop(1, theme.bot);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        for (const st of stars) {
+          const alpha = st.alpha * (0.65 + 0.35 * Math.sin(now * 0.002 * st.twinkleSpeed));
+          ctx.fillStyle = `rgba(226, 232, 240, ${alpha.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(st.x * w, st.y * h, st.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = theme.moon;
+        ctx.beginPath();
+        ctx.arc(w * 0.12, h * 0.80, 26, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(4, 10, 24, 0.72)';
+        ctx.beginPath();
+        ctx.moveTo(0, h);
+        for (const tr of trees) {
+          const tx = tr.x * w;
+          ctx.lineTo(tx - tr.w * 0.5, h);
+          ctx.lineTo(tx, h - tr.h);
+          ctx.lineTo(tx + tr.w * 0.5, h);
+        }
+        ctx.lineTo(w, h);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      function render(now) {
+        const dpr = window.devicePixelRatio || 1;
+        const w = canvas.width / dpr;
+        const h = canvas.height / dpr;
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        drawBackground(w, h, now);
+
+        if (screenMode === 'playing') {
+          if (pourAnim && now - pourAnim.startTime >= pourAnim.duration) {
+            const dstIdx = pourAnim.dstIdx;
+            const dstBox = layout[dstIdx];
+            const color = PALETTE[pourAnim.color % PALETTE.length];
+            pourAnim = null;
+            spawnSplash(dstBox.x + dstBox.w / 2, dstBox.y + dstBox.h * 0.35, color);
+
+            if (isBottleSolved(bottles[dstIdx])) {
+              corkAnim[dstIdx] = now;
+              playCompleteBottleSound();
+              comboCount++;
+              save.stats.bottlesSorted++;
+              floatingTexts.push({
+                x: dstBox.x + dstBox.w / 2, y: dstBox.y - 18,
+                text: comboCount > 1 ? `Sorted! x${comboCount}` : 'Sorted!', life: 1
+              });
+            }
+            if (checkWin()) {
+              handleWin();
+            } else {
+              let hasMove = false;
+              for (let a = 0; a < bottles.length && !hasMove; a++) {
+                for (let b = 0; b < bottles.length; b++) {
+                  if (canPour(a, b)) { hasMove = true; break; }
+                }
+              }
+              if (!hasMove) showToast('No moves left! Tap Undo or +Extra Bottle.');
+            }
+            updateHUD();
+          }
+
+          for (let i = 0; i < bottles.length; i++) {
+            if (pourAnim && i === pourAnim.srcIdx) continue;
+            drawBottle(i, now);
+          }
+          if (pourAnim) {
+            drawPourStream(now);
+            drawBottle(pourAnim.srcIdx, now);
+          }
+
+          for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx; p.y += p.vy; p.vy += 0.14; p.life -= 0.03;
+            if (p.life <= 0) { particles.splice(i, 1); continue; }
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          }
+
+          for (let i = floatingTexts.length - 1; i >= 0; i--) {
+            const ft = floatingTexts[i];
+            ft.y -= 0.8; ft.life -= 0.02;
+            if (ft.life <= 0) { floatingTexts.splice(i, 1); continue; }
+            ctx.globalAlpha = ft.life;
+            ctx.fillStyle = '#34d399';
+            ctx.font = 'bold 14px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(ft.text, ft.x, ft.y);
+            ctx.globalAlpha = 1;
+          }
+        }
+
+        ctx.restore();
+        requestAnimationFrame(render);
+      }
+
+      // Tap interaction
+      function handleTap(clientX, clientY) {
+        if (screenMode !== 'playing' || pourAnim || isWon || isPaused) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = clientX - rect.left, y = clientY - rect.top;
+
+        let hit = -1;
+        for (let i = 0; i < layout.length; i++) {
+          const b = layout[i];
+          if (x >= b.x - 8 && x <= b.x + b.w + 8 && y >= b.y - 22 && y <= b.y + b.h + 8) {
+            hit = i;
+            break;
+          }
+        }
+        if (hit === -1) { selectedIdx = -1; return; }
+
+        if (selectedIdx === -1) {
+          if (bottles[hit].length > 0 && !isBottleSolved(bottles[hit])) {
+            selectedIdx = hit;
+            playSelectSound();
+            vibrate(10);
+          }
+        } else if (selectedIdx === hit) {
+          selectedIdx = -1;
+        } else {
+          if (canPour(selectedIdx, hit)) {
+            executePour(selectedIdx, hit);
+          } else {
+            playInvalidSound();
+            vibrate([20, 30, 20]);
+            shakeInfo = { idx: hit, until: performance.now() + 260 };
+            selectedIdx = (bottles[hit].length > 0 && !isBottleSolved(bottles[hit])) ? hit : -1;
+          }
+        }
+      }
+      canvas.addEventListener('pointerdown', e => handleTap(e.clientX, e.clientY));
+
+      // HUD Controls
+      undoBtn.addEventListener('click', () => {
+        if (history.length === 0 || pourAnim || isWon) return;
+        const prev = history.pop();
+        bottles = prev.bottles;
+        revealedCounts = prev.revealed;
+        selectedIdx = -1;
+        usedUndoThisLevel = true;
+        moves = Math.max(0, moves - 1);
+        playSelectSound();
+        updateHUD();
+      });
+
+      addBottleBtn.addEventListener('click', () => {
+        if (extraBottleUsed || bottles.length >= 16 || pourAnim || isWon) return;
+        bottles.push([]);
+        revealedCounts.push(0);
+        extraBottleUsed = true;
+        selectedIdx = -1;
+        computeLayout();
+        playSelectSound();
+        updateHUD();
+      });
+
+      hintBtn.addEventListener('click', () => {
+        if (pourAnim || isWon) return;
+        if (save.coins < 20) {
+          triggerRewardedAd(() => { save.coins += 50; persistSave(); updateHUD(); showToast('+50 🪙 Earned!'); });
+          return;
+        }
+        let best = null;
+        for (let i = 0; i < bottles.length; i++) {
+          for (let j = 0; j < bottles.length; j++) {
+            if (canPour(i, j)) {
+              if (bottles[j].length > 0) { best = { src: i, dst: j }; break; }
+              if (!best) best = { src: i, dst: j };
+            }
+          }
+          if (best && bottles[best.dst].length > 0) break;
+        }
+        if (!best) { showToast('No valid moves left! Try Extra Bottle or Restart.'); return; }
+        save.coins -= 20;
+        persistSave();
+        hintPair = { ...best, until: performance.now() + 2500 };
+        playSelectSound();
+        updateHUD();
+      });
+
+      restartBtn.addEventListener('click', () => startLevel(currentLevel, true, { daily: isDailyMode, mystery: isMysteryMode, custom: customConfig }));
+      replayWinBtn.addEventListener('click', () => startLevel(currentLevel, true, { daily: isDailyMode, mystery: isMysteryMode, custom: customConfig }));
+      nextLevelBtn.addEventListener('click', () => {
+        if (save.stats.wins > 0 && save.stats.wins % 2 === 0) showInterstitialAd();
+        startLevel(isDailyMode || isMysteryMode || customConfig ? save.unlockedLevel : currentLevel + 1, false, {});
+      });
+
+      doubleCoinsAdBtn.addEventListener('click', () => {
+        if (doubledThisWin) return;
+        triggerRewardedAd(() => {
+          doubledThisWin = true;
+          save.coins += lastWinReward;
+          persistSave();
+          doubleCoinsAdBtn.disabled = true;
+          doubleCoinsAdBtn.classList.add('opacity-50');
+          winReward.textContent = `+${lastWinReward * 2} Coins Earned (2×!)`;
+          updateHUD();
+        });
+      });
+
+      soundBtn.addEventListener('click', () => {
+        save.settings.sound = !save.settings.sound;
+        document.getElementById('settingSound').checked = save.settings.sound;
+        persistSave();
+        updateHUD();
+      });
+
+      pauseBtn.addEventListener('click', () => { isPaused = true; pauseModal.classList.remove('hidden'); pauseModal.classList.add('flex'); });
+      document.getElementById('resumeBtn').addEventListener('click', () => { isPaused = false; pauseModal.classList.add('hidden'); });
+      document.getElementById('pauseRestartBtn').addEventListener('click', () => startLevel(currentLevel, true, { daily: isDailyMode, mystery: isMysteryMode, custom: customConfig }));
+      document.getElementById('pauseSkipBtn').addEventListener('click', () => {
+        if (save.coins < 50) { showToast('Need 50 🪙 to Skip Level!'); return; }
+        save.coins -= 50;
+        if (!isDailyMode && !isMysteryMode && !customConfig && currentLevel >= save.unlockedLevel) save.unlockedLevel = currentLevel + 1;
+        persistSave();
+        startLevel(currentLevel + 1, false, {});
+      });
+      document.getElementById('pauseSettingsBtn').addEventListener('click', () => { settingsModal.classList.remove('hidden'); settingsModal.classList.add('flex'); });
+      document.getElementById('backToMenuBtn').addEventListener('click', goToMenu);
+
+      // Menu Buttons
+      playNowBtn.addEventListener('click', () => startLevel(save.unlockedLevel, false, {}));
+      dailyChallengeBtn.addEventListener('click', () => startLevel(99, false, { daily: true }));
+      mysteryModeBtn.addEventListener('click', () => startLevel(save.unlockedLevel, false, { mystery: true }));
+      watchAdCoinsBtn.addEventListener('click', () => triggerRewardedAd(() => {
+        save.coins += 50; persistSave(); refreshMenuUI(); showToast('+50 🪙 Earned!');
+      }));
+      document.getElementById('shopWatchAdBtn').addEventListener('click', () => triggerRewardedAd(() => {
+        save.coins += 50; persistSave(); renderShop(); refreshMenuUI(); showToast('+50 🪙 Earned!');
+      }));
+
+      langToggleBtn.addEventListener('click', () => {
+        save.lang = save.lang === 'en' ? 'ur' : 'en';
+        persistSave();
+        applyLanguage();
+      });
+
+      // Spin Wheel
+      const WHEEL_PRIZES = [
+        { label: '+25 🪙', val: 25, color: '#0284c7' },
+        { label: '+50 🪙', val: 50, color: '#7c3aed' },
+        { label: '+15 🪙', val: 15, color: '#059669' },
+        { label: '+100 🪙', val: 100, color: '#d97706' },
+        { label: '+30 🪙', val: 30, color: '#db2777' },
+        { label: '+75 🪙', val: 75, color: '#4f46e5' }
+      ];
+      let wheelAngle = 0;
+      let isSpinning = false;
+
+      function drawWheel(ang) {
+        const wc = document.getElementById('wheelCanvas').getContext('2d');
+        const cx = 112, cy = 112, r = 108;
+        wc.clearRect(0, 0, 224, 224);
+        const slice = (Math.PI * 2) / WHEEL_PRIZES.length;
+        WHEEL_PRIZES.forEach((p, i) => {
+          const a0 = ang + i * slice;
+          wc.beginPath();
+          wc.moveTo(cx, cy);
+          wc.arc(cx, cy, r, a0, a0 + slice);
+          wc.closePath();
+          wc.fillStyle = p.color;
+          wc.fill();
+          wc.strokeStyle = 'rgba(255,255,255,0.3)';
+          wc.stroke();
+          wc.save();
+          wc.translate(cx, cy);
+          wc.rotate(a0 + slice / 2);
+          wc.fillStyle = '#fff';
+          wc.font = 'bold 12px Inter, sans-serif';
+          wc.textAlign = 'right';
+          wc.fillText(p.label, r - 12, 4);
+          wc.restore();
+        });
+      }
+
+      spinWheelBtn.addEventListener('click', () => {
+        drawWheel(wheelAngle);
+        const today = new Date().toISOString().slice(0, 10);
+        const already = save.lastSpinDate === today;
+        document.getElementById('spinStatus').textContent = already ? 'Already spun today! Come back tomorrow.' : 'Spin once every day for free coins!';
+        document.getElementById('spinNowBtn').disabled = already || isSpinning;
+        spinModal.classList.remove('hidden');
+        spinModal.classList.add('flex');
+      });
+
+      document.getElementById('spinNowBtn').addEventListener('click', () => {
+        const today = new Date().toISOString().slice(0, 10);
+        if (isSpinning || save.lastSpinDate === today) return;
+        isSpinning = true;
+        document.getElementById('spinNowBtn').disabled = true;
+        const startAng = wheelAngle;
+        const extra = Math.PI * 8 + Math.random() * Math.PI * 2;
+        const startT = performance.now();
+        const dur = 2400;
+        function animWheel(now) {
+          const t = Math.min(1, (now - startT) / dur);
+          const ease = 1 - Math.pow(1 - t, 3);
+          wheelAngle = startAng + extra * ease;
+          drawWheel(wheelAngle);
+          if (t < 1) {
+            requestAnimationFrame(animWheel);
+          } else {
+            isSpinning = false;
+            save.lastSpinDate = today;
+            const norm = ((Math.PI * 1.5 - wheelAngle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+            const idx = Math.floor(norm / ((Math.PI * 2) / WHEEL_PRIZES.length)) % WHEEL_PRIZES.length;
+            const prize = WHEEL_PRIZES[idx];
+            save.coins += prize.val;
+            persistSave();
+            refreshMenuUI();
+            document.getElementById('spinStatus').textContent = `You won ${prize.label}!`;
+            showToast(`🎡 Won ${prize.label}!`);
+          }
+        }
+        requestAnimationFrame(animWheel);
+      });
+
+      // Custom Level Builder
+      const bColors = document.getElementById('builderColors');
+      const bEmpty = document.getElementById('builderEmpty');
+      bColors.addEventListener('input', () => document.getElementById('builderColorsVal').textContent = bColors.value);
+      bEmpty.addEventListener('input', () => document.getElementById('builderEmptyVal').textContent = bEmpty.value);
+      builderBtn.addEventListener('click', () => { builderModal.classList.remove('hidden'); builderModal.classList.add('flex'); });
+      document.getElementById('playCustomBtn').addEventListener('click', () => {
+        builderModal.classList.add('hidden');
+        startLevel(1, false, {
+          mystery: document.getElementById('builderMystery').checked,
+          custom: { colors: parseInt(bColors.value, 10), empty: parseInt(bEmpty.value, 10) }
+        });
+      });
+
+      // Other Modals
+      levelsBtn.addEventListener('click', () => {
+        const grid = document.getElementById('levelsGrid');
+        grid.innerHTML = '';
+        for (let l = 1; l <= 30; l++) {
+          const unlocked = l <= save.unlockedLevel;
+          const st = save.stars[l] || 0;
+          const btn = document.createElement('button');
+          btn.disabled = !unlocked;
+          btn.className = `p-2.5 rounded-xl border text-center transition ${unlocked ? 'bg-slate-800/90 hover:bg-sky-600/40 border-sky-400/30 text-white' : 'bg-slate-900/50 border-slate-800 text-slate-500 opacity-50 cursor-not-allowed'}`;
+          btn.innerHTML = `<div class="text-sm font-extrabold">${unlocked ? l : '🔒'}</div><div class="text-[10px] mt-0.5">${'⭐'.repeat(st)}${'☆'.repeat(3 - st)}</div>`;
+          if (unlocked) btn.addEventListener('click', () => { levelsModal.classList.add('hidden'); startLevel(l, false, {}); });
+          grid.appendChild(btn);
+        }
+        levelsModal.classList.remove('hidden');
+        levelsModal.classList.add('flex');
+      });
+
+      function renderShop() {
+        document.getElementById('shopCoins').textContent = save.coins;
+        const bgList = document.getElementById('bgThemesList');
+        bgList.innerHTML = '';
+        BG_THEMES.forEach(t => {
+          const owned = save.ownedBgs.includes(t.id);
+          const active = save.bgTheme === t.id;
+          const card = document.createElement('button');
+          card.className = `p-3 rounded-2xl border text-left transition ${active ? 'border-sky-400 bg-sky-500/20' : 'border-slate-700 bg-slate-900/70 hover:border-slate-500'}`;
+          card.innerHTML = `<div class="h-6 w-full rounded-lg mb-2" style="background:linear-gradient(90deg,${t.top},${t.mid},${t.bot})"></div><div class="text-xs font-bold text-white">${t.name}</div><div class="text-[11px] text-amber-300 mt-0.5">${active ? '✓ Equipped' : owned ? 'Equip' : `🪙 ${t.price}`}</div>`;
+          card.addEventListener('click', () => {
+            if (owned) save.bgTheme = t.id;
+            else if (save.coins >= t.price) { save.coins -= t.price; save.ownedBgs.push(t.id); save.bgTheme = t.id; }
+            else { showToast('Not enough coins!'); return; }
+            persistSave(); renderShop(); refreshMenuUI();
+          });
+          bgList.appendChild(card);
+        });
+
+        const btList = document.getElementById('bottleStylesList');
+        btList.innerHTML = '';
+        BOTTLE_STYLES.forEach(b => {
+          const owned = save.ownedBottles.includes(b.id);
+          const active = save.bottleStyle === b.id;
+          const card = document.createElement('button');
+          card.className = `p-3 rounded-2xl border text-left transition ${active ? 'border-sky-400 bg-sky-500/20' : 'border-slate-700 bg-slate-900/70 hover:border-slate-500'}`;
+          card.innerHTML = `<div class="text-xl mb-1">${b.icon}</div><div class="text-xs font-bold text-white">${b.name}</div><div class="text-[11px] text-amber-300 mt-0.5">${active ? '✓ Equipped' : owned ? 'Equip' : `🪙 ${b.price}`}</div>`;
+          card.addEventListener('click', () => {
+            if (owned) save.bottleStyle = b.id;
+            else if (save.coins >= b.price) { save.coins -= b.price; save.ownedBottles.push(b.id); save.bottleStyle = b.id; }
+            else { showToast('Not enough coins!'); return; }
+            persistSave(); renderShop(); refreshMenuUI();
+          });
+          btList.appendChild(card);
+        });
+      }
+      shopBtn.addEventListener('click', () => { renderShop(); shopModal.classList.remove('hidden'); shopModal.classList.add('flex'); });
+
+      achievementsBtn.addEventListener('click', () => {
+        const list = document.getElementById('achievementsList');
+        list.innerHTML = '';
+        ACHIEVEMENTS.forEach(a => {
+          const done = save.achievements.includes(a.id);
+          const div = document.createElement('div');
+          div.className = `p-3 rounded-2xl border flex items-center justify-between ${done ? 'bg-emerald-950/40 border-emerald-500/40' : 'bg-slate-900/60 border-slate-800'}`;
+          div.innerHTML = `<div><div class="text-sm font-bold text-white">${done ? '🏆' : '🔒'} ${a.title}</div><div class="text-xs text-slate-400">${a.desc}</div></div><span class="text-xs font-bold text-amber-300">+${a.reward} 🪙</span>`;
+          list.appendChild(div);
+        });
+        achievementsModal.classList.remove('hidden');
+        achievementsModal.classList.add('flex');
+      });
+
+      document.getElementById('menuStatsBtn').addEventListener('click', () => {
+        const c = document.getElementById('statsContent');
+        const totalStars = Object.values(save.stars).reduce((a, b) => a + b, 0);
+        const items = [['Levels Won', save.stats.wins], ['Total Stars', totalStars], ['Bottles Sorted', save.stats.bottlesSorted], ['Total Moves', save.stats.moves]];
+        c.innerHTML = items.map(([k, v]) => `<div class="p-3 rounded-2xl bg-slate-900/70 border border-slate-800"><div class="text-xl font-black text-sky-300">${v}</div><div class="text-xs text-slate-400">${k}</div></div>`).join('');
+        statsModal.classList.remove('hidden');
+        statsModal.classList.add('flex');
+      });
+      document.getElementById('menuHowToBtn').addEventListener('click', () => { howToModal.classList.remove('hidden'); howToModal.classList.add('flex'); });
+      document.getElementById('menuSettingsBtn').addEventListener('click', () => { settingsModal.classList.remove('hidden'); settingsModal.classList.add('flex'); });
+      document.querySelectorAll('.close-modal').forEach(btn => btn.addEventListener('click', () => btn.closest('.fixed').classList.add('hidden')));
+
+      document.getElementById('settingSound').addEventListener('change', e => { save.settings.sound = e.target.checked; persistSave(); updateHUD(); });
+      document.getElementById('settingMusic').addEventListener('change', e => { save.settings.music = e.target.checked; persistSave(); updateMusicLoop(); });
+      document.getElementById('settingColorblind').addEventListener('change', e => { save.settings.colorblind = e.target.checked; persistSave(); });
+      document.getElementById('settingVibrate').addEventListener('change', e => { save.settings.vibrate = e.target.checked; persistSave(); });
+      document.getElementById('resetProgressBtn').addEventListener('click', () => {
+        try { localStorage.removeItem('water_sort_save_v2'); } catch (_) {}
+        save = {
+          unlockedLevel: 1, coins: 100, stars: {}, streak: 0, lang: 'en',
+          lastSpinDate: '', bgTheme: 'night', bottleStyle: 'classic',
+          ownedBgs: ['night'], ownedBottles: ['classic'], achievements: [],
+          stats: { wins: 0, moves: 0, bottlesSorted: 0, noUndoWins: 0, dailyWins: 0 },
+          settings: { sound: true, music: false, colorblind: false, vibrate: true }
+        };
+        settingsModal.classList.add('hidden');
+        goToMenu();
+        showToast('Progress Reset!');
+      });
+
+      window.addEventListener('keydown', e => {
+        if (screenMode !== 'playing') return;
+        const k = e.key.toLowerCase();
+        if (k === 'z') undoBtn.click();
+        else if (k === 'r') restartBtn.click();
+        else if (k === 'h') hintBtn.click();
+        else if (k === 'escape' || k === 'p') pauseBtn.click();
+      });
+
+      function resizeCanvas() {
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = window.innerWidth * dpr;
+        canvas.height = window.innerHeight * dpr;
+        computeLayout();
+      }
+
+      function runLoadingSequence() {
+        const tips = ['Mixing vibrant colors...', 'Polishing glass bottles...', 'Lighting up the night sky...', 'Ready to pour!'];
+        let pct = 0;
+        const iv = setInterval(() => {
+          pct = Math.min(100, pct + 4);
+          loadingBar.style.width = `${pct}%`;
+          loadingLiquid.style.height = `${pct}%`;
+          loadingPercent.textContent = `${pct}%`;
+          loadingTip.textContent = tips[Math.min(tips.length - 1, Math.floor(pct / 26))];
+          if (pct >= 100) {
+            clearInterval(iv);
+            setTimeout(() => {
+              loadingScreen.style.opacity = '0';
+              setTimeout(() => { loadingScreen.classList.add('hidden'); goToMenu(); }, 450);
+            }, 250);
+          }
+        }, 45);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      window.onload = () => {
+        loadSave();
+        document.getElementById('settingSound').checked = save.settings.sound;
+        document.getElementById('settingMusic').checked = save.settings.music;
+        document.getElementById('settingColorblind').checked = save.settings.colorblind;
+        document.getElementById('settingVibrate').checked = save.settings.vibrate;
+        applyLanguage();
+        initNativeAdMob();
+        initScenery();
+        resizeCanvas();
+        requestAnimationFrame(render);
+        runLoadingSequence();
+      };
+    })();
+  </script>
+</body>
+</html>
